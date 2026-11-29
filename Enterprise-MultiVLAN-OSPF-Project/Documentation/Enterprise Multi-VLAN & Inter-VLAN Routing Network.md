@@ -196,10 +196,10 @@ Apply `spanning-tree mode rapid-pvst` on all other switches as well.
 
 ```
 hostname SW-A
-ip domain-name corp.local
+ip domain-name port.local
 username <user> secret <password>
 enable secret <enable-pass>
-crypto key generate rsa modulus 1024
+crypto key generate rsa modulus 2048
 ip ssh version 2
 interface vlan 99
  ip address 192.168.199.2 255.255.255.0
@@ -210,6 +210,8 @@ line vty 0 15
  transport input ssh
  exec-timeout 5 0
 ```
+
+Generate the key only after `hostname` and `ip domain-name` are set. If either changes later, run `crypto key zeroize rsa` and generate the key again.
 
 Use the matching SVI/gateway from the management table above for each switch.
 
@@ -309,7 +311,9 @@ R1:
 ```
 router ospf 1
  router-id 1.1.1.1
- passive-interface g0/2/0
+ passive-interface default
+ no passive-interface g0/0/0
+ no passive-interface g0/1/0
  network 10.0.12.0 0.0.0.3 area 0
  network 10.0.13.0 0.0.0.3 area 0
  network 192.168.10.0 0.0.0.255 area 0
@@ -322,7 +326,9 @@ R2:
 ```
 router ospf 1
  router-id 2.2.2.2
- passive-interface g0/0
+ passive-interface default
+ no passive-interface g0/0/0
+ no passive-interface g0/1/0
  network 10.0.12.0 0.0.0.3 area 0
  network 10.0.23.0 0.0.0.3 area 0
  network 192.168.30.0 0.0.0.255 area 0
@@ -335,7 +341,9 @@ R3:
 ```
 router ospf 1
  router-id 3.3.3.3
- passive-interface g0/0
+ passive-interface default
+ no passive-interface g0/0/0
+ no passive-interface g0/1/0
  network 10.0.13.0 0.0.0.3 area 0
  network 10.0.23.0 0.0.0.3 area 0
  network 192.168.50.0 0.0.0.255 area 0
@@ -391,17 +399,25 @@ Applied inbound on both R3 WAN links, so Sales traffic is filtered no matter whi
 | SSH | `ssh -l <user> 192.168.209.2` from VLAN 10 PC | Login prompt |
 | Sales ACL | Sales PC: web page to a VLAN 60 server works, ping fails | As stated |
 
-## 5. Observations
+## 5. Design Notes
 
-Things found in the saved configs that are worth fixing:
+- **SW-CORE** is a Layer 2 switch only (no `ip routing`). All inter-VLAN routing happens on R1, R2 and R3.
+- **OSPF MD5 authentication** is intentionally not used on the WAN links.
+- **Only the switches are managed over SSH.** The routers are accessed by console.
+- **Domain name** is `port.local` on every switch. RSA keys are tied to the hostname and domain: if either changes, run `crypto key zeroize rsa` and generate the key again (`modulus 2048`).
+- **Management VLAN 99** uses a separate subnet per site (192.168.99.0, 192.168.199.0, 192.168.209.0) so OSPF can route between them.
 
-1. **R1 hostname is still `Router`.** Run `hostname R1`.
-2. **SSH is incomplete on SW-HQ1, SW-HQ2 and SW-CORE.** SW-HQ1/HQ2 lack `ip domain-name`, `ip ssh version 2`, a local user and `login local` (they use `login` with a line password). SW-CORE has no local user and uses `login` with a line password. Apply Step 6 to all three.
-3. **SW-B has no `enable secret`.** Add one (see earlier `enable` issue).
-4. **Mixed STP modes.** Only SW-CORE runs Rapid-PVST; the others run PVST. Set `spanning-tree mode rapid-pvst` everywhere.
-5. **Passive interface is set on the parent interface** (`g0/2/0`, `g0/0`). Subinterfaces may still send OSPF hellos. Safer: `passive-interface default` then `no passive-interface g0/0/0` and `g0/1/0` on each router.
-6. **OSPF MD5 authentication** on WAN links (optional requirement) is not configured.
-7. **SW-CORE role:** it is a 3650 used as a pure Layer 2 switch (no `ip routing`), so routing stays on R1. This is consistent with the router-on-a-stick design.
-8. **Leftovers:** `switchport access vlan 99` on SW-A Gi0/1 (trunk) and port-security commands on SW-CORE trunks Gi1/1/1–2 have no useful effect. `spanning-tree guard root` on access ports is extra but harmless.
-9. **VLAN 99 name** is the default `VLAN0099`; rename to `Native-Mgmt` for clarity.
-10. **Credentials:** a plaintext `password` appears on SW-CORE and vty lines. Prefer `username ... secret` with `login local` and enable `service password-encryption`.
+## 6. Troubleshooting Quick Reference
+
+| Symptom | Likely cause | Check and fix |
+| --- | --- | --- |
+| PC cannot reach a switch in another VLAN | VLAN 99 missing from the trunk allowed list, native VLAN mismatch, or missing OSPF route | `show interfaces trunk`, `show ip route ospf`, ping the switch default gateway |
+| SSH to a switch fails | Domain name or RSA key does not match the hostname, or no local user | `show ip ssh` (must say Enabled, version 2.0), `show run \| include domain\|username`; regenerate the key if needed |
+| Switch asks for no enable password | No `enable secret` configured | `enable secret <enable-pass>` |
+| OSPF neighbor not FULL | WAN IP or mask mismatch, WAN interface passive or down | `show ip ospf neighbor`, `show ip interface brief`, confirm `no passive-interface` on the WAN links |
+| Remote VLAN subnet missing from routing table | Network statement missing in OSPF | `show ip route ospf`, `show run \| section router ospf` |
+| PC gets no IP address | Missing `ip helper-address` on the subinterface, WAN down, or pool exhausted | `show ip dhcp binding` on R1, check `ip helper-address` on R2 and R3 subinterfaces |
+| Sales cannot reach a server on web ports | ACL 100 misapplied | `show access-lists` on R3 (hit counters), `show ip interface g0/0/0` |
+| Sales can still ping a server | ACL 100 not applied inbound on both R3 WAN links | Apply `ip access-group 100 in` on g0/0/0 and g0/1/0 |
+| Access port goes down (err-disabled) | BPDU Guard or port-security violation | `show interfaces status err-disabled`, `show port-security`, then `shutdown` and `no shutdown` the port |
+| Wrong VLAN on a PC | Access port in the wrong VLAN | `show vlan brief`, `show running-config interface <port>` |
