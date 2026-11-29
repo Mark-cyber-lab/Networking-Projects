@@ -2,7 +2,7 @@
 
 **Cisco Packet Tracer | Network design, configuration and troubleshooting project**
 
-Prepared by: [Mark Nelson A. Delavin]
+Prepared by: Mark Nelson A. Delavin
 
 ## Summary
 
@@ -28,6 +28,8 @@ Designed, built and verified a three-site enterprise network (Headquarters, Bran
 - Restrict Sales (VLAN 30) to HTTP and HTTPS traffic only when accessing Servers (VLAN 60)
 
 ## Network Design
+
+![Enterprise Multi-VLAN Network Topology](../Screenshots/Topology.png)
 
 ### Devices
 
@@ -328,6 +330,16 @@ interface g0/1/0
 | End-to-end path | `tracert 192.168.50.x` from VLAN 10 traverses R1 to R3 | Pass |
 | Switch SSH access | `ssh -l <user> 192.168.209.2` from VLAN 10 PC prompts for login | Pass |
 | Sales-to-Server ACL | Sales PC loads HTTP/HTTPS page on VLAN 60 server; ping fails and `show access-lists` increments | Pass |
+
+### Inter-VLAN Routing & ACL Verification
+
+![Inter-VLAN Connectivity Testing](../Screenshots/Intervlan-connectivity-testing.png)
+
+![Inter-VLAN Web Connectivity](../Screenshots/Intervlan-web-connectivity.png)
+
+### Remote Management Verification
+
+![SSH Connectivity](../Screenshots/SSH-connectivity.png)
 
 ## Challenges and Solutions
 
