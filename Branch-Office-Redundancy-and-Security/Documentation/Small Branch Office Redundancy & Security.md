@@ -2,7 +2,7 @@
 
 **Cisco Packet Tracer | Network design, configuration and troubleshooting project**
 
-Prepared by: [Mark Nelson A. Delavin]
+Prepared by: Mark Nelson A. Delavin
 
 ## Summary
 
@@ -26,6 +26,8 @@ Designed, built and verified a resilient, segmented small branch office network 
 - Lock down switch access ports against rogue MAC addresses and unauthorized switches
 
 ## Network Design
+
+![Network Topology](../Screenshots/Topology.png)
 
 ### Devices
 
@@ -160,6 +162,7 @@ interface FastEthernet0/2
  switchport access vlan 30
  switchport nonegotiate
  switchport port-security
+ switchport port-security maximum 1
  switchport port-security mac-address sticky
  spanning-tree portfast
  spanning-tree bpduguard enable
@@ -276,7 +279,7 @@ ip access-list extended SERVER-ACL
  permit icmp 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255 echo-reply
  permit icmp 192.168.30.0 0.0.0.255 192.168.20.0 0.0.0.255 echo-reply
  permit icmp 192.168.30.0 0.0.0.255 192.168.99.0 0.0.0.255 echo-reply
- deny ip 192.168.30.0 0.0.0.255 192.168.0.0 0.0.255.255
+ deny ip 192.168.30.0 0.0.0.255 192.168.0.0 0.0.0.255.255
  permit ip 192.168.30.0 0.0.0.255 any
 
 ! OUTSIDE-ACL (inbound on Gi0/0, evaluated pre-NAT against public IPs)
@@ -303,6 +306,22 @@ ip access-list extended OUTSIDE-ACL
 | WAN & router failover | Shutting `R1 Gi0/0` or `Gi0/1` fails over HSRP to R2 with continuous ISP reachability | Pass |
 | Core link redundancy | Shutting one EtherChannel member link maintains uninterrupted traffic | Pass |
 | Access port security | Connecting a rogue PC to `PC-A1`'s port triggers `err-disabled` shutdown | Pass |
+
+### Inter-VLAN & Access Verification
+
+![Inter-VLAN Ping Test](../Screenshots/Intervlan-ping-test.png)
+
+![SSH Functionality Test](../Screenshots/SSH-functionality-test.png)
+
+![Web Connectivity of Sales and Server Room](../Screenshots/Web-connectivity-of-sales-and-server-room.png)
+
+### External Access & Redundancy Verification
+
+![Ping Server Over the Internet](../Screenshots/Ping-server-over-the-internet.png)
+
+![Web Connectivity Over the Internet](../Screenshots/Web-connectivity-over-the-internet.png)
+
+![Redundancy Functionality Check](../Screenshots/Redundancy-functionality-check.png)
 
 ## Challenges and Solutions
 
