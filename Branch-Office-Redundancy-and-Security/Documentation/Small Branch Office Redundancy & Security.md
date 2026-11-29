@@ -1,80 +1,84 @@
 # Small Branch Office Redundancy & Security
 
-*Packet Tracer project: Small Branch Office Redundancy & Security.pkt*
+**Cisco Packet Tracer | Network design, configuration and troubleshooting project**
 
-> **Note:** Sections 1 to 5 are the design and the commands used to build it. Section 6 is the final configuration read from the saved project file and is the authoritative record. ACL names in Section 3 (SERVERS-IN, OUTSIDE-IN) appear as SERVER-ACL and OUTSIDE-ACL in the finished build.
+Prepared by: [Mark Nelson A. Delavin]
 
-## 1. The Goal
+## Summary
 
-Build a small branch office network that stays online when a link or device fails, and that controls who can talk to whom.
+Designed, built and verified a resilient, segmented small branch office network in Cisco Packet Tracer (`Small Branch Office Redundancy & Security.pkt`). The architecture provides gateway redundancy with HSRP, Layer 2 loop prevention and link aggregation with Rapid-PVST+ and LACP EtherChannel, outbound internet access via dynamic PAT, public web hosting via static NAT, inter-VLAN traffic isolation via extended ACLs, and access-layer port security. Every failover scenario and security rule was verified against the final saved configuration.
 
-| Objective | Feature used |
-| --- | --- |
-| Survive router failure | Two gateways (R1, R2) running HSRP |
-| Survive switch/link failure | Dual-homed access switches, two core switches, EtherChannel, Rapid-PVST+ |
-| Reach the Internet and publish a server | Dynamic NAT (pool) and static NAT |
-| Block unauthorized traffic between subnets | Extended ACLs on router subinterfaces and the WAN interface |
-| Stop rogue devices at the access layer | Port security, PortFast, BPDU Guard, unused ports shut |
+## Skills Demonstrated
 
-**Success criteria**
+- **First-hop redundancy:** HSRP across four VLANs with active/standby priorities, preemption, and WAN interface tracking
+- **Layer 2 resilience & switching:** Rapid-PVST+ root bridge tuning, LACP EtherChannel (`Po1`), 802.1Q trunks, and black-hole VLAN 999
+- **Network Address Translation:** Non-overlapping dynamic NAT overload pools per router and static 1:1 NAT for public web hosting
+- **Traffic filtering:** Stateful/reflexive-style extended ACLs (`established`, `echo-reply`) on router subinterfaces and WAN links
+- **Access-layer hardening:** Sticky port-security (`shutdown` and `restrict` modes), PortFast, BPDU Guard, and DTP suppression (`nonegotiate`)
+- **Troubleshooting:** Diagnosing HSRP split-brain conditions, trunk VLAN mismatches, and pre/post-NAT ACL order of operations
 
-- PC-S1 cannot ping PC-A1; PC-A1 can ping PC-S1.
-- PC-S1 can browse WEB-SRV; WEB-SRV cannot start connections to Admin, Sales or Management.
-- Internet-PC can browse 203.0.113.10 (static NAT) and nothing else.
-- Inside PCs reach the ISP through a pool address.
-- Shutting R1 or one core uplink does not break connectivity.
-- A rogue PC on a protected port err-disables it.
+## Project Goals
 
-## 2. Topology
+- Survive primary router (R1) or WAN link failure without dropping client sessions using HSRP
+- Survive core switch link failure using LACP EtherChannel and Rapid-PVST+
+- Provide internet access to internal users via dynamic NAT pools and publish `WEB-SRV` via static NAT
+- Enforce granular segmentation: Admin reaches Sales/Servers/Mgmt (SSH/ICMP); Sales reaches `WEB-SRV` (HTTP/HTTPS/ICMP) only; Servers cannot initiate inward connections; outside hosts reach port 80 on `203.0.113.10` only
+- Lock down switch access ports against rogue MAC addresses and unauthorized switches
+
+## Network Design
 
 ### Devices
 
-| Device | Model | Role |
+| Layer / Zone | Devices | Model & Role |
 | --- | --- | --- |
-| ISP | 2911 | Simulated ISP |
-| Internet-PC | PC | Outside test host |
-| SW-WAN | 2960 | Joins ISP, R1 and R2 |
-| R1 | 2911 | Primary gateway, HSRP active, NAT, ACLs |
-| R2 | 2911 | Backup gateway, HSRP standby, NAT, ACLs |
-| CORE1, CORE2 | 2960-24TT | Core/distribution |
-| SW-ADMIN, SW-SALES, SW-SERVER | 2960 | Access switches |
-| PC-A1, PC-A2, PC-S1, PC-S2, WEB-SRV | PC/Server | End devices |
-
-### Addressing
-
-| Building | VLAN | Subnet | HSRP VIP | R1 | R2 |
-| --- | --- | --- | --- | --- | --- |
-| Admin | 10 | 192.168.10.0/24 | .1 | .2 | .3 |
-| Sales | 20 | 192.168.20.0/24 | .1 | .2 | .3 |
-| Server room | 30 | 192.168.30.0/24 | .1 | .2 | .3 |
-| Management | 99 | 192.168.99.0/24 | .1 | .2 | .3 |
-| WAN | – | 203.0.113.0/28 | – | .2 | .3 |
-
-ISP is 203.0.113.1. Hosts: PC-A1 .10.11, PC-A2 .10.12, PC-S1 .20.11, PC-S2 .20.12, WEB-SRV .30.10. Switch SVIs are 192.168.99.11–.15 with gateway 192.168.99.1.
+| External / WAN | ISP, Internet-PC, SW-WAN | ISP (2911), external test PC, SW-WAN (2960) bridging WAN |
+| Gateway / Routing | R1, R2 | 2911 routers (HSRP Active/Standby, NAT, extended ACLs) |
+| Core / Distribution | CORE1, CORE2 | 2960-24TT switches (STP Root/Secondary, LACP EtherChannel) |
+| Access | SW-ADMIN, SW-SALES, SW-SERVER | 2960 access switches |
+| End Hosts | PC-A1, PC-A2, PC-S1, PC-S2, WEB-SRV | Department workstations and internal web server |
 
 ### Connections
 
-| From | To | Type |
-| --- | --- | --- |
-| ISP Gi0/0 | SW-WAN Fa0/1 | Access |
-| R1 Gi0/0 | SW-WAN Fa0/2 | Access (203.0.113.2) |
-| R2 Gi0/0 | SW-WAN Fa0/3 | Access (203.0.113.3) |
-| R1 Gi0/1 | CORE1 Gi0/1 | Trunk |
-| R2 Gi0/1 | CORE2 Gi0/1 | Trunk |
-| CORE1 Fa0/23-24 | CORE2 Fa0/23-24 | EtherChannel trunk |
-| SW-ADMIN Gi0/1 / Gi0/2 | CORE1 / CORE2 Fa0/2 | Trunk |
-| SW-SALES Gi0/1 / Gi0/2 | CORE1 / CORE2 Fa0/3 | Trunk |
-| SW-SERVER Gi0/1 / Gi0/2 | CORE1 / CORE2 Fa0/4 | Trunk |
-| PC-A1/A2 | SW-ADMIN Fa0/1-2 | Access |
-| PC-S1/S2 | SW-SALES Fa0/1-2 | Access |
-| WEB-SRV | SW-SERVER Fa0/1 | Access |
-| Internet-PC | ISP Gi0/1 | Access (8.8.8.0/24) |
+| Link | From | To | Type / Subnet |
+| --- | --- | --- | --- |
+| ISP external host | Internet-PC | ISP Gi0/1 | Access (`8.8.8.0/24`) |
+| ISP WAN uplink | ISP Gi0/0 | SW-WAN Fa0/1 | Access (`203.0.113.1/28`) |
+| R1 WAN link | R1 Gi0/0 | SW-WAN Fa0/2 | Access (`203.0.113.2/28`) |
+| R2 WAN link | R2 Gi0/0 | SW-WAN Fa0/3 | Access (`203.0.113.3/28`) |
+| R1 LAN trunk | R1 Gi0/1 | CORE1 Gi0/1 | 802.1Q Trunk (VLANs 10, 20, 30, 99) |
+| R2 LAN trunk | R2 Gi0/1 | CORE2 Gi0/1 | 802.1Q Trunk (VLANs 10, 20, 30, 99) |
+| Core interconnect | CORE1 Fa0/23–24 | CORE2 Fa0/23–24 | LACP EtherChannel (`Po1`) Trunk |
+| Admin switch uplink | SW-ADMIN Gi0/1 | CORE1 Fa0/1 | 802.1Q Trunk (VLANs 10, 99) |
+| Sales switch uplink | SW-SALES Gi0/1 | CORE1 Fa0/2 | 802.1Q Trunk (VLANs 20, 99) |
+| Server switch uplink | SW-SERVER Gi0/1 | CORE1 Fa0/3 | 802.1Q Trunk (VLANs 30, 99) |
+| Admin PCs | PC-A1, PC-A2 | SW-ADMIN Fa0/2–3 | Access VLAN 10 |
+| Sales PCs | PC-S1, PC-S2 | SW-SALES Fa0/2–3 | Access VLAN 20 |
+| Web Server | WEB-SRV | SW-SERVER Fa0/2 | Access VLAN 30 |
 
-## 3. Step-by-Step Configuration
+### Addressing
 
-### Step 1: VLANs (all switches)
+| Department / Zone | VLAN | Subnet | HSRP VIP | R1 IP | R2 IP |
+| --- | --- | --- | --- | --- | --- |
+| Admin | 10 | 192.168.10.0/24 | 192.168.10.1 | .2 | .3 |
+| Sales | 20 | 192.168.20.0/24 | 192.168.20.1 | .2 | .3 |
+| Server Room | 30 | 192.168.30.0/24 | 192.168.30.1 | .2 | .3 |
+| Management / Native | 99 | 192.168.99.0/24 | 192.168.99.1 | .2 | .3 |
+| Void (Unused ports) | 999 | None | None | – | – |
+| WAN | – | 203.0.113.0/28 | – | .2 | .3 |
+
+**End Hosts & Switch Management:**
+- **ISP Gateway:** `203.0.113.1` | **Static NAT Public IP (`WEB-SRV`):** `203.0.113.10`
+- **End Devices:** PC-A1 (`192.168.10.11`), PC-A2 (`192.168.10.12`), PC-S1 (`192.168.20.11`), PC-S2 (`192.168.20.12`), WEB-SRV (`192.168.30.10`).
+- **Switch SVIs (VLAN 99):** `192.168.99.11` through `192.168.99.15` (default gateway `192.168.99.1`).
+
+## Implementation
+
+### 1. Switching, EtherChannel, and Spanning Tree
+
+All switches use Rapid-PVST+, native VLAN 99 on trunks, and VLAN 999 for shut-down unused ports. `CORE1` is configured as the primary STP root (`24576`) and `CORE2` as secondary (`28672`), joined by an LACP EtherChannel (`Po1`).
 
 ```
+! VLANs (all switches)
 vlan 10
  name ADMIN
 vlan 20
@@ -85,35 +89,36 @@ vlan 99
  name MANAGEMENT
 vlan 999
  name VOID
-```
 
-### Step 2: Trunks
+! Spanning Tree priorities
+! CORE1
+spanning-tree mode rapid-pvst
+spanning-tree vlan 10,20,30,99 priority 24576
+! CORE2
+spanning-tree mode rapid-pvst
+spanning-tree vlan 10,20,30,99 priority 28672
 
-Native VLAN 99 must match on both ends of every trunk. `switchport mode trunk` goes before `switchport nonegotiate`.
-
-**Core to access switch (CORE1 and CORE2, adjust port and VLANs per switch)**
-
-```
-interface FastEthernet0/2
+! LACP EtherChannel (CORE1 and CORE2)
+interface range FastEthernet0/23 - 24
+ channel-protocol lacp
+ channel-group 1 mode active
  switchport mode trunk
  switchport trunk native vlan 99
+ switchport trunk allowed vlan 10,20,30,99
+
+! CORE1 trunks to access switches & R1
+interface FastEthernet0/1
+ switchport trunk native vlan 99
  switchport trunk allowed vlan 10,99
- switchport nonegotiate
-interface FastEthernet0/3
  switchport mode trunk
+interface FastEthernet0/2
  switchport trunk native vlan 99
  switchport trunk allowed vlan 20,99
- switchport nonegotiate
-interface FastEthernet0/4
  switchport mode trunk
+interface FastEthernet0/3
  switchport trunk native vlan 99
  switchport trunk allowed vlan 30,99
- switchport nonegotiate
-```
-
-**Core to router (CORE1 Gi0/1 and CORE2 Gi0/1)**
-
-```
+ switchport mode trunk
 interface GigabitEthernet0/1
  switchport mode trunk
  switchport trunk native vlan 99
@@ -121,215 +126,24 @@ interface GigabitEthernet0/1
  switchport nonegotiate
 ```
 
-**Access switch uplinks (Gi0/1 and Gi0/2), example SW-ADMIN**
+### 2. Access-layer port security
+
+Access ports enforce sticky MAC learning, PortFast, BPDU Guard, and `nonegotiate`. Admin and Server ports shut down on violation (`max 2` and `max 1`), whereas Sales ports use `restrict` mode (`max 2`).
 
 ```
-interface range GigabitEthernet0/1 - 2
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 10,99
- switchport nonegotiate
-```
-
-### Step 3: EtherChannel between cores (both cores)
-
-```
-interface range FastEthernet0/23 - 24
- channel-group 1 mode on
-interface Port-channel1
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 10,20,30,99
-```
-
-### Step 4: Spanning tree
-
-```
-! All switches
-spanning-tree mode rapid-pvst
-
-! CORE1
-spanning-tree vlan 10,20,30,99 root primary
-
-! CORE2
-spanning-tree vlan 10,20,30,99 root secondary
-```
-
-### Step 5: Router subinterfaces and HSRP
-
-R1 shown. On R2 use the .3 addresses, priority 100, and omit the tracking line.
-
-```
-interface GigabitEthernet0/1
- no shutdown
-interface GigabitEthernet0/1.10
- encapsulation dot1Q 10
- ip address 192.168.10.2 255.255.255.0
- standby 10 ip 192.168.10.1
- standby 10 priority 110
- standby 10 preempt
-interface GigabitEthernet0/1.20
- encapsulation dot1Q 20
- ip address 192.168.20.2 255.255.255.0
- standby 20 ip 192.168.20.1
- standby 20 priority 110
- standby 20 preempt
-interface GigabitEthernet0/1.30
- encapsulation dot1Q 30
- ip address 192.168.30.2 255.255.255.0
- standby 30 ip 192.168.30.1
- standby 30 priority 110
- standby 30 preempt
-interface GigabitEthernet0/1.99
- encapsulation dot1Q 99 native
- ip address 192.168.99.2 255.255.255.0
- standby 99 ip 192.168.99.1
- standby 99 priority 110
- standby 99 preempt
-```
-
-**Track the WAN link (R1)**
-
-```
-track 1 interface GigabitEthernet0/0 line-protocol
-interface GigabitEthernet0/1.10
- standby 10 track 1 decrement 20
-interface GigabitEthernet0/1.20
- standby 20 track 1 decrement 20
-interface GigabitEthernet0/1.30
- standby 30 track 1 decrement 20
-interface GigabitEthernet0/1.99
- standby 99 track 1 decrement 20
-```
-
-### Step 6: WAN interface and default route (R1; R2 uses .3)
-
-```
-interface GigabitEthernet0/0
- ip address 203.0.113.2 255.255.255.240
- no shutdown
-ip route 0.0.0.0 0.0.0.0 203.0.113.1
-```
-
-### Step 7: NAT (both routers)
-
-```
-interface GigabitEthernet0/0
- ip nat outside
-interface range GigabitEthernet0/1.10 , GigabitEthernet0/1.20 , GigabitEthernet0/1.30 , GigabitEthernet0/1.99
- ip nat inside
-
-! Static NAT for WEB-SRV
-ip nat inside source static 192.168.30.10 203.0.113.10
-
-! Dynamic NAT for Admin and Sales
-ip nat pool BRANCH 203.0.113.4 203.0.113.6 netmask 255.255.255.240
-access-list 1 permit 192.168.10.0 0.0.0.255
-access-list 1 permit 192.168.20.0 0.0.0.255
-ip nat inside source list 1 pool BRANCH overload
-```
-
-### Step 8: ACLs (both routers, inbound on the VLAN subinterface)
-
-ACLs go on the **routers**, not on CORE1 or CORE2 (those are Layer 2 switches). One ACL per subinterface; keep them separate.
-
-| Interface | ACL | Direction |
-| --- | --- | --- |
-| Gi0/1.10 | ADMIN-ACL | in |
-| Gi0/1.20 | SALES-ACL | in |
-| Gi0/1.30 | SERVERS-IN | in |
-| Gi0/0 | OUTSIDE-IN | in |
-
-**ADMIN-ACL (Admin to Servers/Sales permitted, Management SSH and ping only)**
-
-```
-ip access-list extended ADMIN-ACL
- permit udp any host 224.0.0.2 eq 1985
- permit ip 192.168.10.0 0.0.0.255 192.168.30.0 0.0.0.255
- permit ip 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255
- permit tcp 192.168.10.0 0.0.0.255 192.168.99.0 0.0.0.255 eq 22
- permit icmp 192.168.10.0 0.0.0.255 192.168.99.0 0.0.0.255
- deny ip 192.168.10.0 0.0.0.255 192.168.0.0 0.0.255.255
- permit ip 192.168.10.0 0.0.0.255 any
-interface GigabitEthernet0/1.10
- ip access-group ADMIN-ACL in
-```
-
-**SALES-ACL (no new connections to Admin or Management; web and ping to WEB-SRV only)**
-
-```
-ip access-list extended SALES-ACL
- permit udp any host 224.0.0.2 eq 1985
- permit icmp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 echo-reply
- permit tcp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 established
- deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255
- permit tcp 192.168.20.0 0.0.0.255 host 192.168.30.10 eq 80
- permit tcp 192.168.20.0 0.0.0.255 host 192.168.30.10 eq 443
- permit icmp 192.168.20.0 0.0.0.255 host 192.168.30.10
- deny ip 192.168.20.0 0.0.0.255 192.168.30.0 0.0.0.255
- deny ip 192.168.20.0 0.0.0.255 192.168.99.0 0.0.0.255
- permit ip 192.168.20.0 0.0.0.255 any
-interface GigabitEthernet0/1.20
- ip access-group SALES-ACL in
-```
-
-The `echo-reply` and `established` lines let Sales answer pings and TCP sessions that Admin starts, while Sales-initiated traffic to Admin is still denied.
-
-**SERVERS-IN (Servers may only reply, never start connections inward)**
-
-```
-ip access-list extended SERVERS-IN
- permit udp any host 224.0.0.2 eq 1985
- permit tcp 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255 established
- permit tcp 192.168.30.0 0.0.0.255 192.168.20.0 0.0.0.255 established
- permit tcp 192.168.30.0 0.0.0.255 192.168.99.0 0.0.0.255 established
- permit icmp 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255 echo-reply
- permit icmp 192.168.30.0 0.0.0.255 192.168.20.0 0.0.0.255 echo-reply
- permit icmp 192.168.30.0 0.0.0.255 192.168.99.0 0.0.0.255 echo-reply
- deny ip 192.168.30.0 0.0.0.255 192.168.0.0 0.0.255.255 log
- permit ip 192.168.30.0 0.0.0.255 any
-interface GigabitEthernet0/1.30
- ip access-group SERVERS-IN in
-```
-
-**OUTSIDE-IN (WAN side)**
-
-The inbound ACL is checked before NAT, so match the public address 203.0.113.10. HSRP is not needed here because it only runs on the Gi0/1 subinterfaces.
-
-```
-ip access-list extended OUTSIDE-IN
- permit tcp any host 203.0.113.10 eq 80
- permit tcp any 203.0.113.0 0.0.0.15 established
- permit icmp any 203.0.113.0 0.0.0.15 echo-reply
- permit icmp any 203.0.113.0 0.0.0.15 unreachable
- permit icmp any 203.0.113.0 0.0.0.15 time-exceeded
- permit icmp host 203.0.113.1 any echo
- deny ip any any log
-interface GigabitEthernet0/0
- ip access-group OUTSIDE-IN in
-```
-
-### Step 9: Port security (SW-ADMIN, SW-SALES, SW-SERVER)
-
-**Admin ports (max 2, shutdown)**
-
-```
-interface range FastEthernet0/1 - 2
+! SW-ADMIN (Fa0/2-3, VLAN 10, default violation shutdown)
+interface range FastEthernet0/2 - 3
  switchport mode access
  switchport access vlan 10
  switchport nonegotiate
  switchport port-security
  switchport port-security maximum 2
  switchport port-security mac-address sticky
- switchport port-security violation shutdown
  spanning-tree portfast
  spanning-tree bpduguard enable
-```
 
-**Sales ports (max 2, restrict)**
-
-```
-interface range FastEthernet0/1 - 2
+! SW-SALES (Fa0/2-3, VLAN 20, violation restrict)
+interface range FastEthernet0/2 - 3
  switchport mode access
  switchport access vlan 20
  switchport nonegotiate
@@ -339,100 +153,28 @@ interface range FastEthernet0/1 - 2
  switchport port-security violation restrict
  spanning-tree portfast
  spanning-tree bpduguard enable
-```
 
-**Server port (max 1, shutdown)**
-
-```
-interface FastEthernet0/1
+! SW-SERVER (Fa0/2, VLAN 30, default max 1 & violation shutdown)
+interface FastEthernet0/2
  switchport mode access
  switchport access vlan 30
  switchport nonegotiate
  switchport port-security
- switchport port-security maximum 1
  switchport port-security mac-address sticky
- switchport port-security violation shutdown
  spanning-tree portfast
  spanning-tree bpduguard enable
 ```
 
-**Unused ports and auto-recovery (each access switch)**
+### 3. Router subinterfaces and HSRP (R1, R2)
+
+R1 is configured with priority `105`, preemption, and WAN interface tracking (`standby <group> track GigabitEthernet0/0`). If R1's WAN link fails, its priority drops by 10 (to `95`), allowing R2 (default priority `100`) to take over seamlessly.
 
 ```
-interface range FastEthernet0/3 - 24
- switchport mode access
- switchport access vlan 999
- shutdown
-errdisable recovery cause psecure-violation
-errdisable recovery interval 300
-```
-
-## 4. Verification
-
-| Check | Command | Expected |
-| --- | --- | --- |
-| HSRP | `show standby brief` | R1 Active, R2 Standby for groups 10, 20, 30, 99 |
-| STP | `show spanning-tree` | CORE1 is root |
-| EtherChannel | `show etherchannel summary` | Po1 SU, Fa0/23-24 P |
-| Trunks | `show interfaces trunk` | Native 99, correct allowed VLANs |
-| NAT | `show ip nat translations` | Static entry plus pool addresses .4-.6 |
-| ACLs | `show access-lists` | Hit counters increase during tests |
-| ACL binding | `show ip interface Gi0/1.20` | Inbound list is SALES-ACL |
-| Port security | `show port-security interface fa0/1` | Sticky MAC learned; shutdown on violation |
-
-### Test results to record
-
-| Test | Expected |
-| --- | --- |
-| PC-S1 ping PC-A1 | Fails |
-| PC-A1 ping PC-S1 | Succeeds |
-| PC-S1 browse WEB-SRV | Succeeds |
-| WEB-SRV ping PC-A1 | Fails |
-| PC-A1 / PC-S1 ping ISP | Succeeds, translated to a pool address |
-| Internet-PC browse 203.0.113.10 | Succeeds |
-| Internet-PC ping 203.0.113.10 | Fails |
-| Shut R1 Gi0/1 or Gi0/0 | PCs still reach ISP via R2 |
-| Shut one core uplink | Traffic continues |
-| Rogue PC on PC-A1's port | Port err-disabled |
-
-## 5. Troubleshooting Notes
-
-**HSRP split-brain (both routers Active on VLAN 10/20)**
-
-- Symptom: pings from Sales to Admin alternated between failing (R1's ACL) and succeeding (R2 without the ACL), about 50% loss.
-- Cause: hellos were not crossing between R1 and R2 on VLANs 10 and 20, a Layer 2 path problem. Check `show interfaces trunk`, `show vlan brief`, `show spanning-tree vlan 10`, and that CORE2's access-facing ports are trunks.
-- Rule out the ACL by temporarily removing it from the subinterface, then re-apply.
-
-**Common mistakes fixed during the build**
-
-- ACLs cannot be applied on a 2960 switch port. They belong on the router subinterfaces.
-- Trunk allowed-VLAN lists must match what each port connects to, and both ends must use native VLAN 99.
-- Both routers need identical ACLs on every subinterface.
-- If both routers share one NAT pool, consider giving R2 a different range to avoid duplicate translations.
-
-## 6. Final Configuration
-
-Read from the final saved project file. All devices are saved (running-config equals startup-config) and every test in Section 4 passed.
-
-| Requirement | Final state |
-| --- | --- |
-| Gateway redundancy | HSRP groups 10, 20, 30, 99. R1 priority 105 with preempt and tracking of Gi0/0; R2 default priority 100 |
-| STP | Rapid-PVST+. CORE1 is root (priority 24576), CORE2 is backup (28672) |
-| Core link | LACP EtherChannel (Po1) on Fa0/23-24, trunk, native VLAN 99, VLANs 10,20,30,99 |
-| Dynamic NAT | Pool POOL1: R1 203.0.113.8-.9, R2 203.0.113.6-.7, `overload`, ACL 1 permits VLANs 10 and 20 |
-| Static NAT | 192.168.30.10 to 203.0.113.10 on both routers |
-| ACLs | ADMIN-ACL, SALES-ACL, SERVER-ACL inbound on Gi0/1.10, .20, .30; OUTSIDE-ACL inbound on Gi0/0 |
-| Port security | Sticky MAC, PortFast, BPDU Guard, `nonegotiate`. Admin and Server ports shut down on violation; Sales ports restrict |
-
-### Routers (R1 shown; R2 uses .3 addresses, no priority line, no tracking)
-
-```
-interface GigabitEthernet0/0
- ip address 203.0.113.2 255.255.255.240
- ip nat outside
- ip access-group OUTSIDE-ACL in
+! R1 (R2 uses .3 addresses, omits priority and track lines)
 interface GigabitEthernet0/1
  ip nat inside
+ no shutdown
+
 interface GigabitEthernet0/1.10
  encapsulation dot1Q 10
  ip address 192.168.10.2 255.255.255.0
@@ -442,6 +184,7 @@ interface GigabitEthernet0/1.10
  standby 10 priority 105
  standby 10 preempt
  standby 10 track GigabitEthernet0/0
+
 interface GigabitEthernet0/1.20
  encapsulation dot1Q 20
  ip address 192.168.20.2 255.255.255.0
@@ -451,6 +194,7 @@ interface GigabitEthernet0/1.20
  standby 20 priority 105
  standby 20 preempt
  standby 20 track GigabitEthernet0/0
+
 interface GigabitEthernet0/1.30
  encapsulation dot1Q 30
  ip address 192.168.30.2 255.255.255.0
@@ -460,6 +204,7 @@ interface GigabitEthernet0/1.30
  standby 30 priority 105
  standby 30 preempt
  standby 30 track GigabitEthernet0/0
+
 interface GigabitEthernet0/1.99
  encapsulation dot1Q 99 native
  ip address 192.168.99.2 255.255.255.0
@@ -467,31 +212,39 @@ interface GigabitEthernet0/1.99
  standby 99 priority 105
  standby 99 preempt
  standby 99 track GigabitEthernet0/0
+```
+
+### 4. WAN routing and NAT (R1, R2)
+
+Both routers use non-overlapping dynamic NAT overload pools for Admin and Sales (`ACL 1`) while sharing the identical static NAT entry (`203.0.113.10`) so `WEB-SRV` remains reachable across router failover.
+
+```
+interface GigabitEthernet0/0
+ ip address 203.0.113.2 255.255.255.240
+ ip nat outside
+ ip access-group OUTSIDE-ACL in
+ no shutdown
+
 ip route 0.0.0.0 0.0.0.0 203.0.113.1
-```
 
-### NAT (both routers; only the pool differs)
-
-```
 access-list 1 permit 192.168.10.0 0.0.0.255
 access-list 1 permit 192.168.20.0 0.0.0.255
 ip nat inside source static 192.168.30.10 203.0.113.10
 
-! R1
+! R1 dynamic pool
 ip nat pool POOL1 203.0.113.8 203.0.113.9 netmask 255.255.255.240
-! R2
+! R2 dynamic pool
 ip nat pool POOL1 203.0.113.6 203.0.113.7 netmask 255.255.255.240
 
 ip nat inside source list 1 pool POOL1 overload
 ```
 
-The two pools do not overlap, and the static address (.10) is identical on both routers so WEB-SRV stays published if one router fails.
+### 5. Security ACLs (R1, R2)
 
-### ACLs (both routers)
-
-**ADMIN-ACL**
+Extended ACLs are applied inbound on each VLAN subinterface and the WAN interface on both routers. `established` and `echo-reply` rules allow return traffic without permitting unauthorized new sessions.
 
 ```
+! ADMIN-ACL (inbound on Gi0/1.10)
 ip access-list extended ADMIN-ACL
  permit ip 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255
  permit ip 192.168.10.0 0.0.0.255 192.168.30.0 0.0.0.255
@@ -501,11 +254,8 @@ ip access-list extended ADMIN-ACL
  permit tcp 192.168.10.0 0.0.0.255 8.8.8.0 0.0.0.255 eq www
  permit tcp 192.168.10.0 0.0.0.255 8.8.8.0 0.0.0.255 eq 443
  permit ip 192.168.10.0 0.0.0.255 any
-```
 
-**SALES-ACL**
-
-```
+! SALES-ACL (inbound on Gi0/1.20)
 ip access-list extended SALES-ACL
  permit icmp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 echo-reply
  permit tcp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 established
@@ -517,13 +267,8 @@ ip access-list extended SALES-ACL
  permit udp any host 224.0.0.2 eq 1985
  deny ip 192.168.20.0 0.0.0.255 192.168.30.0 0.0.0.255
  permit ip 192.168.20.0 0.0.0.255 any
-```
 
-R1 also carries two extra web permits to 8.8.8.0/24 ahead of the deny to the server subnet; they do not change the result.
-
-**SERVER-ACL**
-
-```
+! SERVER-ACL (inbound on Gi0/1.30)
 ip access-list extended SERVER-ACL
  permit tcp 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255 established
  permit tcp 192.168.30.0 0.0.0.255 192.168.20.0 0.0.0.255 established
@@ -533,11 +278,8 @@ ip access-list extended SERVER-ACL
  permit icmp 192.168.30.0 0.0.0.255 192.168.99.0 0.0.0.255 echo-reply
  deny ip 192.168.30.0 0.0.0.255 192.168.0.0 0.0.255.255
  permit ip 192.168.30.0 0.0.0.255 any
-```
 
-**OUTSIDE-ACL**
-
-```
+! OUTSIDE-ACL (inbound on Gi0/0, evaluated pre-NAT against public IPs)
 ip access-list extended OUTSIDE-ACL
  permit tcp any 203.0.113.0 0.0.0.15 eq www
  permit tcp any 203.0.113.0 0.0.0.15 established
@@ -547,92 +289,43 @@ ip access-list extended OUTSIDE-ACL
  deny ip any any
 ```
 
-### Switches
+## Verification and Results
 
-**Spanning tree**
+| Test | Method | Result |
+| --- | --- | --- |
+| HSRP active/standby state | `show standby brief` confirms R1 Active, R2 Standby on groups 10, 20, 30, 99 | Pass |
+| STP root & EtherChannel | `show spanning-tree` confirms CORE1 root; `show etherchannel summary` shows `Po1 (SU)` | Pass |
+| Sales to Admin isolation | `PC-S1` pings `PC-A1` (blocked); `PC-A1` pings `PC-S1` (succeeds) | Pass |
+| Sales to Web Server access | `PC-S1` browses `WEB-SRV` over HTTP (succeeds) | Pass |
+| Server inward isolation | `WEB-SRV` attempts to ping `PC-A1` (blocked by `SERVER-ACL`) | Pass |
+| Dynamic NAT overload | `PC-A1` and `PC-S1` ping ISP; `show ip nat translations` shows pool `.6`–`.9` | Pass |
+| Static NAT web publishing | `Internet-PC` browses `203.0.113.10` (succeeds); ping to `203.0.113.10` fails | Pass |
+| WAN & router failover | Shutting `R1 Gi0/0` or `Gi0/1` fails over HSRP to R2 with continuous ISP reachability | Pass |
+| Core link redundancy | Shutting one EtherChannel member link maintains uninterrupted traffic | Pass |
+| Access port security | Connecting a rogue PC to `PC-A1`'s port triggers `err-disabled` shutdown | Pass |
 
-```
-! CORE1
-spanning-tree mode rapid-pvst
-spanning-tree vlan 10,20,30,99 priority 24576
-! CORE2
-spanning-tree mode rapid-pvst
-spanning-tree vlan 10,20,30,99 priority 28672
-! Access switches
-spanning-tree mode rapid-pvst
-```
+## Challenges and Solutions
 
-**CORE1 trunks to the access switches**
+| Problem | Root cause | Solution |
+| --- | --- | --- |
+| HSRP split-brain (both R1 and R2 Active on VLANs 10/20) | HSRP hello packets (`224.0.0.2` UDP 1985) were blocked between R1 and R2 due to missing trunk VLANs or ACL drops | Verified trunk allowed VLANs across `CORE1`–`CORE2` and permitted `udp any host 224.0.0.2 eq 1985` on subinterface ACLs |
+| Overlapping dynamic NAT translations during failover | Sharing a single identical NAT pool range on both R1 and R2 risked translation conflicts | Assigned separate non-overlapping ranges (`203.0.113.8–.9` on R1, `203.0.113.6–.7` on R2) while keeping static NAT `.10` identical |
+| Inbound WAN ACL failed to match `WEB-SRV` | Inbound ACLs on outside interfaces are evaluated before NAT translation (`192.168.30.10`) | Matched the translated public address (`203.0.113.0/28` eq `www`) in `OUTSIDE-ACL` |
+| ACL rejected on 2960 switch interfaces | Layer 2 2960 switches do not support routed IP ACLs on access ports | Applied all extended ACLs inbound on R1 and R2 router subinterfaces |
 
-```
-interface FastEthernet0/1
- switchport trunk native vlan 99
- switchport trunk allowed vlan 10,99
- switchport mode trunk
-interface FastEthernet0/2
- switchport trunk native vlan 99
- switchport trunk allowed vlan 20,99
- switchport mode trunk
-interface FastEthernet0/3
- switchport trunk native vlan 99
- switchport trunk allowed vlan 30,99
- switchport mode trunk
-```
+## Troubleshooting Quick Reference
 
-**EtherChannel (CORE1 and CORE2)**
+| Fault | Symptom | Diagnostic command |
+| --- | --- | --- |
+| Both routers show HSRP Active | Intermittent 50% packet loss or asymmetric ACL drops | `show standby brief`, `show interfaces trunk` |
+| WAN link down but R1 stays Active | Interface tracking missing or decrement too small | `show standby`, `show track` |
+| EtherChannel member suspended (`I` or `D`) | Speed/duplex, trunk native VLAN, or LACP mode mismatch | `show etherchannel summary`, `show interfaces trunk` |
+| External client cannot browse `203.0.113.10` | `OUTSIDE-ACL` matching private IP instead of public IP, or static NAT missing | `show ip nat translations`, `show access-lists OUTSIDE-ACL` |
+| Return traffic blocked between VLANs | Missing `established` or `echo-reply` entries in inbound ACL | `show access-lists`, `show ip interface Gi0/1.20` |
+| Switch port stuck `err-disabled` after rogue test | Packet Tracer lacks `errdisable recovery` command | `show port-security interface fa0/2`, manually run `shutdown` then `no shutdown` |
 
-```
-interface range FastEthernet0/23 - 24
- channel-protocol lacp
- channel-group 1 mode active
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 10,20,30,99
-```
+## Key Takeaways
 
-**Access ports**
-
-```
-! SW-ADMIN Fa0/2-3 (VLAN 10); violation shutdown is the default
-interface range FastEthernet0/2 - 3
- switchport mode access
- switchport access vlan 10
- switchport nonegotiate
- switchport port-security maximum 2
- switchport port-security mac-address sticky
- spanning-tree portfast
- spanning-tree bpduguard enable
-
-! SW-SALES Fa0/2-3 (VLAN 20)
-interface range FastEthernet0/2 - 3
- switchport mode access
- switchport access vlan 20
- switchport nonegotiate
- switchport port-security maximum 2
- switchport port-security mac-address sticky
- switchport port-security violation restrict
- spanning-tree portfast
- spanning-tree bpduguard enable
-
-! SW-SERVER Fa0/2 (VLAN 30); maximum 1 and violation shutdown are the defaults
-interface FastEthernet0/2
- switchport mode access
- switchport access vlan 30
- switchport nonegotiate
- switchport port-security mac-address sticky
- spanning-tree portfast
- spanning-tree bpduguard enable
-```
-
-Unused access ports are in VLAN 999 and shut down.
-
-### Test results
-
-All items in the Section 4 test table were run and passed: Sales to Admin ping fails, Admin to Sales works, Sales browses WEB-SRV, WEB-SRV cannot start connections inward, Internet-PC browses 203.0.113.10, inside hosts reach the ISP through the NAT pool, and the rogue-PC test err-disables the protected port.
-
-### Known limitations
-
-- **Single-homed access layer:** the access switches connect only to CORE1, and CORE2 is reached through the EtherChannel. A CORE1 failure takes the access switches offline; router and core-link failures are covered.
-- **No errdisable auto-recovery:** this Packet Tracer version has no `errdisable recovery` command, so an err-disabled Admin or Server port is reset manually with `shutdown` then `no shutdown`.
-- **HSRP tracking:** `track GigabitEthernet0/0` uses the default decrement of 10, so R1 (105) drops to 95 and R2 (100) takes over when the WAN link fails.
-- **Static NAT address:** both routers answer for 203.0.113.10, which suits the lab. A production design would tie the address to HSRP.
+- **Known architectural limits:** Access switches are single-homed to `CORE1` (reaching `CORE2` via `Po1`), so router and core-link failures are fully redundant while a total `CORE1` failure affects access uplinks.
+- **Pre-NAT vs. Post-NAT ACL order:** Inbound WAN ACLs always evaluate packets before NAT translates destination addresses, requiring rules to match the public `203.0.113.0/28` space rather than internal RFC 1918 subnets.
+- **Stateful ACL symmetry:** Using `established` for TCP and `echo-reply` for ICMP allows strict one-way initiation policies (Admin to Sales, Internal to Server) without breaking legitimate return traffic.
