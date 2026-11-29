@@ -2,7 +2,7 @@
 
 **Cisco Packet Tracer 9.0.1 | Network design, configuration and troubleshooting project**
 
-Prepared by: \[Mark Nelson A. Delavin\]
+Prepared by: Mark Nelson A. Delavin
 
 ## Summary
 
@@ -29,6 +29,8 @@ Designed, built and verified a three-site enterprise network (Headquarters, Bran
 - Document the build and the problems solved along the way
 
 ## Network Design
+
+![Network Topology](../Screenshots/Topology.png)
 
 ### Devices
 
@@ -193,6 +195,8 @@ ntp server 10.1.20.10
 
 Branch NTP packets leave R-BR from its WAN address, so the host-to-host ACL 110 entries shown above are what bring them into the tunnel.
 
+![NTP Synchronization](../Screenshots/NTP-synchronization.png)
+
 ### 6. Remote access VPN (Easy VPN)
 
 A remote laptop connects to R-HQ with the Cisco VPN client and receives an address from the 10.1.30.0/24 pool. Both VPNs share one crypto map on Gi0/1: sequence 10 for the Branch peer and sequence 20 for dynamic remote clients.
@@ -252,13 +256,27 @@ line vty 0 4
 | --- | --- | --- |
 | HQ clients receive DHCP leases | `ipconfig` on HQ PCs (10.1.10.x) | Pass |
 | Branch clients receive DHCP leases | `ipconfig` on Branch PCs (10.2.10.x) | Pass |
-| IKE Phase 1 | `show crypto isakmp sa` shows QM\_IDLE | Pass |
+| IKE Phase 1 | `show crypto isakmp sa` shows QM_IDLE | Pass |
 | IPsec Phase 2 | `show crypto ipsec sa` shows encaps and decaps rising | Pass |
 | HQ to Branch connectivity | Ping from an HQ PC to a Branch PC through the tunnel | Pass |
 | NTP on R-HQ and R-BR | `show ntp status` and `show ntp associations` show synchronized | Pass |
 | Remote VPN | Laptop receives a 10.1.30.x tunnel address | Pass |
 | Remote access to HQ | Laptop pings the HQ server (10.1.20.10) and an HQ PC | Pass |
 | SSH to both routers | SSH from an HQ PC and the VPN-connected laptop to R-HQ, and from an HQ PC to R-BR through the tunnel | Pass |
+
+### Connectivity & Application Tests
+
+![Ping Test on Both Buildings from Remote](../Screenshots/Ping-test-on-both-building-from-remote.png)
+
+![Web Connectivity on HQ Server](../Screenshots/Web-connectivity-on-HQ-server.png)
+
+### SSH Verification
+
+![SSH Connectivity on Branch Building](../Screenshots/SSH-connectivity-on-branch-building.png)
+
+![SSH from HQ to Branch Building](../Screenshots/SSH-from-HQ-to-branch-building.png)
+
+![SSH from Remote to Branch Building](../Screenshots/SSH-from-remote-to-branch-building.png)
 
 ## Challenges and Solutions
 
@@ -276,7 +294,7 @@ line vty 0 4
 
 | Fault | Symptom | Diagnostic command |
 | --- | --- | --- |
-| Wrong pre-shared key | Tunnel never forms | `show crypto isakmp sa` (MM\_NO\_STATE) |
+| Wrong pre-shared key | Tunnel never forms | `show crypto isakmp sa` (MM_NO_STATE) |
 | Mismatched crypto ACL | Phase 1 up, no traffic encrypted | `show crypto ipsec sa` (zero encaps) |
 | Transform-set mismatch | Phase 2 fails | `debug crypto ipsec` |
 | Missing `ip helper-address` | Clients get 169.254.x.x | `ipconfig /all` |
